@@ -1,0 +1,1251 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Store Inventory</title>
+<base target="_top">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Arial, Helvetica, sans-serif; background: #f4f6f5; color: #1d2a26; font-size: 14px; }
+  header { background: #14533f; color: #fff; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  #logoutBtn { background: #fff; color: #14533f; padding: 6px 12px; }
+  #login { position: fixed; inset: 0; background: #f4f6f5; z-index: 50; padding: 16px; overflow: auto; }
+  #login .card { max-width: 420px; margin: 8vh auto 0; }
+  #login label { margin-bottom: 10px; }
+  header h1 { margin: 0; font-size: 20px; }
+  main { max-width: 1100px; margin: 0 auto; padding: 16px; }
+  nav { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+  nav button { background: #fff; color: #14533f; border: 1px solid #b9cdc5; }
+  nav button.active { background: #14533f; color: #fff; }
+  button { background: #14533f; color: #fff; border: 0; border-radius: 6px; padding: 9px 14px; cursor: pointer; font-size: 14px; }
+  button:disabled { opacity: .5; cursor: wait; }
+  button.small { padding: 4px 9px; font-size: 12px; }
+  button.del { background: #fff; color: #a32828; border: 1px solid #e3b4b4; }
+  .card { background: #fff; border: 1px solid #dde5e2; border-radius: 10px; padding: 14px; margin-bottom: 14px; }
+  .card h2 { margin: 0 0 10px; font-size: 16px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; align-items: end; }
+  label { display: block; font-size: 12px; color: #51635d; }
+  input { width: 100%; margin-top: 4px; padding: 8px; border: 1px solid #c4d2cd; border-radius: 6px; font-size: 14px; }
+  .stat b { display: block; font-size: 20px; margin-top: 4px; }
+  .stat { font-size: 12px; color: #51635d; background: #fff; border: 1px solid #dde5e2; border-radius: 10px; padding: 12px; }
+  .stat b { color: #1d2a26; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 8px; border-bottom: 1px solid #e6ecea; text-align: left; white-space: nowrap; }
+  th { font-size: 12px; color: #51635d; }
+  td.num, th.num { text-align: right; }
+  td input { width: 70px; margin: 0; padding: 4px; }
+  .low { color: #a32828; font-weight: bold; }
+  .price { font-weight: bold; color: #14533f; }
+  .note { font-size: 12px; color: #51635d; margin: 8px 0 0; }
+  #msg { display: none; padding: 10px 12px; border-radius: 8px; margin-bottom: 12px; }
+  .warn { background: #fff4d6; border: 1px solid #e8cf85; border-radius: 8px; padding: 10px 12px; margin-bottom: 14px; }
+  .warn ul { margin: 6px 0 0; padding-left: 18px; }
+  .detail td { background: #f4f8f6; white-space: normal; }
+  .break { max-width: 640px; }
+  .break td { padding: 4px 8px; }
+  .prow { display: flex; gap: 8px; margin-bottom: 6px; }
+  .prow input { margin: 0; width: auto; }
+  .prow .pname { flex: 2; min-width: 0; }
+  .prow .pamt { flex: 1; min-width: 0; }
+  .total { font-weight: bold; margin: 8px 0 0; }
+  .how li { margin-bottom: 8px; line-height: 1.5; }
+  .how { padding-left: 20px; margin: 0; }
+  .src a { color: #14533f; }
+  .ok { color: #14533f; }
+  .bad { color: #a32828; }
+  #cartTable input { width: 80px; margin: 0; }
+  .scan { font-size: 18px; padding: 12px; }
+  .rc { font-family: "Courier New", monospace; font-size: 13px; max-width: 340px; background: #fff; border: 1px dashed #99a; padding: 12px; }
+  .rc .c { text-align: center; }
+  .rc .rl { display: flex; justify-content: space-between; gap: 8px; }
+  .rc hr { border: 0; border-top: 1px dashed #777; margin: 8px 0; }
+  .label { border: 1px dashed #999; padding: 3mm; text-align: center; font-size: 12px; break-inside: avoid; }
+  .label svg { width: 100%; height: auto; }
+  .bcpic svg { height: 44px; width: auto; }
+  #printArea { display: none; }
+  @media print {
+    header, main > :not(#printArea) { display: none !important; }
+    body { background: #fff; }
+    #printArea { display: block !important; }
+    #printArea.receipt { width: 72mm; margin: 0 auto; }
+    #printArea .rc { border: 0; max-width: none; padding: 0; }
+    #printArea.labels { display: grid !important; grid-template-columns: repeat(3, 1fr); gap: 4mm; }
+    @page { margin: 6mm; }
+  }
+  select { width: 100%; margin-top: 4px; padding: 8px; border: 1px solid #c4d2cd; border-radius: 6px; font-size: 14px; background: #fff; }
+  section { display: none; }
+  section.active { display: block; }
+</style>
+</head>
+<body>
+<header><h1>General Merchandise Store Inventory</h1><button type="button" id="logoutBtn" style="display:none">Sign out</button></header>
+<div id="login" style="display:none">
+  <div class="card">
+    <h2>Sign in</h2>
+    <p id="loginMsg" class="note bad" style="font-size:14px"></p>
+    <label>Passcode<input type="password" id="passInput" autocomplete="current-password"></label>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="rememberBox" style="width:auto;margin:0"> Remember me on this device</label>
+    <details id="beDetails" style="margin-bottom:12px"><summary>Backend link</summary>
+      <label style="margin-top:8px">Link from your Apps Script deployment<input id="beInput" placeholder="https://script.google.com/macros/s/.../exec" autocomplete="off"></label>
+    </details>
+    <button type="button" id="loginBtn">Open my store</button>
+  </div>
+</div>
+<main>
+  <div id="msg"></div>
+  <nav>
+    <button data-tab="inventory" class="active">Inventory &amp; Prices</button>
+    <button data-tab="purchase">Stock In</button>
+    <button data-tab="sale">Sales</button>
+    <button data-tab="barcodes">Barcodes</button>
+    <button data-tab="expense">Expenses</button>
+    <button data-tab="profit">Profit</button>
+    <button data-tab="pricing">Price Settings</button>
+    <button data-tab="planning">Planning</button>
+  </nav>
+
+  <div id="alerts"></div>
+
+  <section id="inventory" class="active">
+    <div class="grid card" id="stats" style="background:none;border:0;padding:0"></div>
+    <div class="card">
+      <h2>Inventory and suggested prices</h2>
+      <input id="search" placeholder="Search item or category">
+      <div class="scroll"><table id="itemTable"></table></div>
+      <p class="note">To give one item its own percentage, type it in the Markup % box then press Enter. Leave it blank to use the default. Press Details to see how a price was computed.</p>
+    </div>
+  </section>
+
+  <section id="purchase">
+    <form class="card" data-fn="addPurchase" id="purchaseForm">
+      <h2 id="purchaseTitle">Record goods bought</h2>
+      <div class="grid">
+        <label>Date bought<input type="date" name="date" required></label>
+        <label>Item name<input name="item" list="itemList" required></label>
+        <label>Category<input name="category" list="categoryList"></label>
+        <label>Quantity<input type="number" name="qty" id="buyQty" min="0.01" step="any" required></label>
+        <label>Total price (₱)<input type="number" name="total" id="buyTotal" min="0.01" step="any"></label>
+        <label>Cost per unit (₱)<input type="number" name="cost" id="buyCost" min="0.01" step="any" required></label>
+        <button id="purchaseSave">Save purchase</button>
+        <button type="button" id="purchaseCancel" style="display:none;background:#fff;color:#14533f;border:1px solid #b9cdc5">Cancel edit</button>
+      </div>
+    </form>
+    <div class="card"><h2>Purchase history</h2><div class="scroll"><table id="purchaseTable"></table></div></div>
+  </section>
+
+  <section id="sale">
+    <div class="card" id="checkout">
+      <h2>Scan and checkout</h2>
+      <div class="grid">
+        <label>Scan a barcode here, or type an item name and press Enter<input id="scanBox" class="scan" autocomplete="off"></label>
+        <button type="button" id="photoBtn">Take a photo of the barcode</button>
+        <button type="button" id="camBtn" style="background:#fff;color:#14533f;border:1px solid #b9cdc5">Use live camera</button>
+      </div>
+      <input type="file" id="photoInput" accept="image/*" capture="environment" style="display:none">
+      <div id="camBox" style="display:none;margin-top:8px"><video id="camVideo" playsinline muted style="width:100%;max-width:360px;border-radius:8px;background:#000"></video></div>
+      <p class="note" id="scanMsg"></p>
+      <div class="scroll"><table id="cartTable"></table></div>
+      <div class="grid" style="margin-top:10px">
+        <div class="stat">Total<b id="cartTotal">₱0.00</b></div>
+        <label>Cash received (₱)<input type="number" id="cashBox" min="0" step="any"></label>
+        <div class="stat">Change<b id="cartChange">—</b></div>
+        <button type="button" id="payBtn">Complete sale and make receipt</button>
+        <button type="button" id="clearCart" style="background:#fff;color:#14533f;border:1px solid #b9cdc5">Clear</button>
+      </div>
+    </div>
+    <div class="card" id="receiptCard" style="display:none">
+      <h2>Receipt</h2>
+      <div id="receiptView"></div>
+      <p><button type="button" id="printReceipt">Print receipt</button>
+        <button type="button" id="newCustomer" style="background:#fff;color:#14533f;border:1px solid #b9cdc5">Next customer</button></p>
+    </div>
+    <form class="card" data-fn="addSale">
+      <h2>Record a sale</h2>
+      <div class="grid">
+        <label>Date sold<input type="date" name="date" required></label>
+        <label>Item name<input name="item" list="itemList" id="saleItem" required></label>
+        <label>Quantity sold<input type="number" name="qty" min="0.01" step="any" required></label>
+        <label>Price per unit (₱)<input type="number" name="price" id="salePrice" min="0.01" step="any" required></label>
+        <button>Save sale</button>
+      </div>
+      <p class="note" id="saleHint"></p>
+    </form>
+    <div class="card"><h2>Sales history</h2><div class="scroll"><table id="salesTable"></table></div></div>
+    <div class="card"><h2>Recent receipts</h2><div class="scroll"><table id="receiptTable"></table></div></div>
+  </section>
+
+  <section id="barcodes">
+    <div class="card">
+      <h2>Barcodes</h2>
+      <p class="note" style="margin:0 0 10px">A barcode only holds a code. When you scan it in the Sales tab, the page finds the item and its current selling price, so you never reprint labels when a price changes. If a product already has a barcode on its package, scan it into the Barcode box and press Enter. For everything else, press "Make one for me" and print a label to stick on it.</p>
+      <div class="grid">
+        <button type="button" id="bcAll">Make barcodes for all items without one</button>
+        <label>Copies of each label to print<input type="number" id="lblCopies" min="1" max="100" step="1" value="1"></label>
+        <button type="button" id="bcPrintAll">Print all labels</button>
+      </div>
+    </div>
+    <div class="card"><div class="scroll"><table id="barcodeTable"></table></div></div>
+  </section>
+
+  <section id="expense">
+    <form class="card" data-fn="addExpense">
+      <h2>Record an expense</h2>
+      <div class="grid">
+        <label>Date<input type="date" name="date" required></label>
+        <label>Type<input name="type" list="typeList" required></label>
+        <label>Description<input name="description"></label>
+        <label>Amount (₱)<input type="number" name="amount" min="0.01" step="any" required></label>
+        <button>Save expense</button>
+      </div>
+      <p class="note">Do not record the cost of goods here. That goes in Stock In.</p>
+    </form>
+    <div class="card"><h2>Expense history</h2><div class="scroll"><table id="expenseTable"></table></div></div>
+  </section>
+
+  <section id="profit">
+    <div class="card">
+      <h2>Your actual profit</h2>
+      <p class="note" style="margin:0 0 10px"><b>Clean profit = sales − cost of the items you sold − expenses.</b> The cost of the items is taken out because you paid your supplier for them. If you only take expenses away from sales, the profit looks much bigger than it really is. Stock you bought but have not sold yet is not a loss; it counts only when you sell it.</p>
+      <div class="grid">
+        <label>Show<select id="pfRange">
+          <option value="today">Today</option><option value="week">This week</option>
+          <option value="month" selected>This month</option><option value="lastmonth">Last month</option>
+          <option value="days30">Last 30 days</option><option value="year">This year</option>
+          <option value="all">Everything so far</option><option value="custom">Choose dates</option></select></label>
+        <label id="pfFromL" style="display:none">From<input type="date" id="pfFrom"></label>
+        <label id="pfToL" style="display:none">To<input type="date" id="pfTo"></label>
+      </div>
+    </div>
+    <div class="grid" id="pfCards" style="margin-bottom:14px"></div>
+    <div class="card"><h2>Month by month</h2><div class="scroll"><table id="pfMonths"></table></div></div>
+    <div class="card"><h2>Where the expenses went</h2><div class="scroll"><table id="pfExpenses"></table></div></div>
+    <div class="card"><h2>Day by day</h2><div class="scroll"><table id="pfDays"></table></div></div>
+  </section>
+
+  <section id="pricing">
+    <form class="card" data-fn="saveSettings" id="settingsForm">
+      <h2>Price settings</h2>
+      <div class="grid">
+        <label>Default markup (profit) %<input type="number" name="markup" min="0" step="any" required></label>
+        <label>Compute expenses from last (days)<input type="number" name="days" min="1" step="1" required></label>
+        <label>Minimum history for automatic (days)<input type="number" name="minDays" min="1" step="1" required></label>
+        <label>Highest automatic overhead %<input type="number" name="maxOverhead" min="0.01" step="any" required></label>
+        <label>Fixed overhead % (blank = automatic)<input type="number" name="overheadOverride" min="0" step="any"></label>
+        <label>Round price up to (₱)<input type="number" name="rounding" min="0.01" step="any" required></label>
+        <label>Low stock warning at<input type="number" name="lowStock" min="0" step="any" required></label>
+        <label>Store name (shown on receipts)<input name="storeName" maxlength="100"></label>
+        <label>Message at the bottom of receipts<input name="receiptNote" maxlength="100"></label>
+        <button>Save settings</button>
+      </div>
+    </form>
+    <div class="card" id="formula"></div>
+  </section>
+
+  <section id="planning">
+    <div class="card">
+      <h2>Business plan</h2>
+      <p class="note" style="margin:0">Plan a new store before you spend. Use your best estimates, then compare them with your real figures once you open. Blank amounts count as ₱0.</p>
+    </div>
+    <div class="grid" style="align-items:start">
+      <div class="card"><h2>One-time startup costs</h2><div id="startupList"></div>
+        <button type="button" class="small" data-add="startup">+ Add item</button>
+        <p class="total" id="startupTotal"></p></div>
+      <div class="card"><h2>Monthly expenses</h2><div id="monthlyList"></div>
+        <button type="button" class="small" data-add="monthly">+ Add item</button>
+        <p class="total" id="monthlyTotal"></p>
+        <p class="note">Add your own pay too, so you can see what is really left for you.</p></div>
+    </div>
+    <div class="card">
+      <h2>Suggested monthly costs for Cebu</h2>
+      <p class="note" style="margin:0 0 10px">Estimates from public information, last checked <b id="sgDate"></b>. Real prices depend on the exact place, so treat these as a starting point and ask around.</p>
+      <div class="grid">
+        <label>Size of your shop (square meters)<input type="number" id="plArea" min="1" step="any"></label>
+        <label>Electricity you expect to use each month (kWh)<input type="number" id="plKwh" min="1" step="any"></label>
+      </div>
+      <div class="scroll"><table id="suggestTable"></table></div>
+      <p><button type="button" id="fillSuggest">Use these in my monthly expenses</button></p>
+      <p class="note src" id="sgSources"></p>
+    </div>
+    <div class="card">
+      <h2>Your sales</h2>
+      <div class="grid">
+        <label>How much do you expect to sell each day? (₱)<input type="number" id="plSales" min="0" step="any"></label>
+        <label>How much do you add on top of what you paid for an item? (%)<input type="number" id="plMarkup" min="0.01" step="any"></label>
+        <button type="button" id="planSave">Save plan</button>
+      </div>
+      <p class="note">Example for the second question: you buy an item for ₱100 and sell it for ₱120. Type 20.</p>
+      <details style="margin-top:10px">
+        <summary>More options (you can leave these as they are)</summary>
+        <div class="grid" style="margin-top:10px">
+          <label>Days open each month<input type="number" id="plDays" min="1" max="31" step="1"></label>
+          <label>Spoiled, stolen or unpaid items (% of your sales)<input type="number" id="plLoss" min="0" step="any"></label>
+          <label>Money you want to keep each month (₱)<input type="number" id="plProfit" min="0" step="any"></label>
+          <label>Get your startup money back in (months)<input type="number" id="plMonths" min="0" step="any"></label>
+          <label>Average spend of one customer (₱)<input type="number" id="plSpend" min="0" step="any"></label>
+          <label>How much do prices go up each year? (%)<input type="number" id="plInflation" min="0" step="any"></label>
+        </div>
+      </details>
+    </div>
+    <div class="card" id="planResult"></div>
+  </section>
+
+  <div id="printArea"></div>
+  <datalist id="itemList"></datalist>
+  <datalist id="categoryList"></datalist>
+  <datalist id="typeList">
+    <option value="Rent"><option value="Electricity"><option value="Water"><option value="Salary">
+    <option value="Transportation"><option value="Internet"><option value="Permits and taxes"><option value="Supplies">
+  </datalist>
+</main>
+
+<script>
+/* ---------- Website mode ----------
+ * Inside Apps Script this page talks to the script directly. On your own website there is no
+ * Apps Script around it, so it sends each request over the internet to your backend link,
+ * together with your passcode. */
+var HOSTED = !(window.google && window.google.script && window.google.script.run);
+var store = {
+  get: function (k) { try { return localStorage.getItem(k) || sessionStorage.getItem(k) || ''; } catch (e) { return ''; } },
+  set: function (k, v, keep) {
+    try { (keep ? localStorage : sessionStorage).setItem(k, v); (keep ? sessionStorage : localStorage).removeItem(k); } catch (e) {}
+  },
+  clear: function (k) { try { localStorage.removeItem(k); sessionStorage.removeItem(k); } catch (e) {} }
+};
+/** Only real Apps Script links are accepted, so a passcode can never be sent to some other site. */
+function validBackend(u) { return /^https:\/\/script\.google\.com\/(a\/[^\/]+\/)?macros\/s\/[\w-]+\/exec$/.test(u || ''); }
+if (HOSTED) {
+  var shared = /[#&]connect=([^&]+)/.exec(location.hash);          // a "connect link" saves the backend link on this device
+  if (shared) {
+    var link = ''; try { link = decodeURIComponent(shared[1]); } catch (e) {}
+    if (validBackend(link)) store.set('storeBackend', link, true);
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+  }
+  var hostedCall = function (fn, args, ok, fail) {
+    var backend = store.get('storeBackend');
+    var problem = function (msg, code) { var e = new Error(msg); e.code = code || ''; fail(e); };
+    if (!validBackend(backend)) { problem('Enter your backend link first.', 'AUTH'); return; }
+    fetch(backend, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ pass: store.get('storePass'), fn: fn, args: args }) })
+      .then(function (r) { return r.json(); })
+      .then(function (r) { if (r.ok) ok(r.data); else problem(r.error || 'Something went wrong.', r.code); },
+        function () { problem('Could not reach your store data. Check your internet connection and try again.'); });
+  };
+  var runner = function (ok, fail) {
+    return new Proxy({}, { get: function (_, name) {
+      if (name === 'withSuccessHandler') return function (h) { return runner(h, fail); };
+      if (name === 'withFailureHandler') return function (h) { return runner(ok, h); };
+      return function () { hostedCall(name, Array.prototype.slice.call(arguments), ok, fail); };
+    } });
+  };
+  window.google = { script: { run: runner(function () {}, function () {}) } };
+}
+
+var data = null, busy = false;
+var $ = function (id) { return document.getElementById(id); };
+
+function esc(v) {
+  return String(v).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+function peso(n) {
+  if (n === null || n === '') return '—';
+  return '₱' + Number(n).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function say(text, bad) {
+  var m = $('msg');
+  m.textContent = text;
+  m.style.display = text ? 'block' : 'none';
+  m.style.background = bad ? '#fbe5e5' : '#e2f3e9';
+}
+
+/** Calls a server function; every one of them returns the fresh data. */
+function call(fn, args, done) {
+  if (busy) return;
+  busy = true;
+  document.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+  var finish = function () {
+    busy = false;
+    document.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
+  };
+  var run = google.script.run
+    .withSuccessHandler(function (d) { data = d; finish(); render(); if (done) done(); })
+    .withFailureHandler(function (e) {
+      finish();
+      if (e.code === 'AUTH') { store.clear('storePass'); showLogin(e.message); return; }
+      say(e.message, true);
+      if (data) render();
+    });
+  run[fn].apply(run, args);
+}
+
+function table(id, heads, rows) {
+  var th = heads.map(function (h) { return '<th>' + h + '</th>'; }).join('');
+  $(id).innerHTML = '<tr>' + th + '</tr>' +
+    (rows.length ? rows.join('') : '<tr><td colspan="' + heads.length + '">No records yet.</td></tr>');
+}
+
+function historyTable(id, heads, list, sheet, money) {
+  table(id, heads.concat(''), list.map(function (r) {
+    return '<tr>' + r.cells.map(function (c, i) {
+      return '<td>' + (money.indexOf(i) >= 0 ? peso(c) : esc(c)) + '</td>';
+    }).join('') + '<td>' + (sheet === 'Purchases' ? '<button class="small" data-edit="' + esc(r.id) + '">Edit</button> ' : '') +
+      '<button class="small del" data-sheet="' + sheet + '" data-id="' + esc(r.id) + '">Delete</button></td></tr>';
+  }));
+}
+
+/* ---------- Planning tab ---------- */
+var planBuilt = false;
+var PLAN_ROWS = {
+  startup: ['Initial inventory (merchandise)', 'Shelves and fixtures', 'Renovation and signage', 'Permits and licenses',
+    'Rent deposit / advance', 'Equipment (freezer, scale, etc.)', 'Other'],
+  monthly: ['Rent', 'Electricity', 'Water', 'Helper / employee pay', 'Your own pay', 'Transportation',
+    'Internet / phone', 'Permits and taxes (monthly share)', 'Other']
+};
+function planRow(kind, name, amount) {
+  return '<div class="prow" data-kind="' + kind + '"><input class="pname" placeholder="Item" value="' + esc(name) + '">' +
+    '<input class="pamt" type="number" min="0" step="any" placeholder="₱0.00" value="' + esc(amount) + '">' +
+    '<button type="button" class="small del" data-rm="1">Remove</button></div>';
+}
+function buildPlan() {
+  var p = data.plan || {};
+  ['startup', 'monthly'].forEach(function (k) {
+    var rows = p[k] || PLAN_ROWS[k].map(function (n) { return { name: n, amount: '' }; });
+    $(k + 'List').innerHTML = rows.map(function (r) { return planRow(k, r.name, r.amount); }).join('');
+  });
+  $('plMarkup').value = p.markup !== undefined ? p.markup : data.settings.markup;
+  $('plLoss').value = p.loss !== undefined ? p.loss : 2;
+  $('plDays').value = p.days !== undefined ? p.days : 30;
+  ['sales', 'profit', 'months', 'spend'].forEach(function (k) {
+    $('pl' + k.charAt(0).toUpperCase() + k.slice(1)).value = p[k] !== undefined ? p[k] : (k === 'months' ? 12 : '');
+  });
+  $('plInflation').value = p.inflation !== undefined ? p.inflation : SUGGEST.inflation;
+  $('plArea').value = p.area !== undefined ? p.area : 20;
+  $('plKwh').value = p.kwh !== undefined ? p.kwh : 250;
+  planBuilt = true;
+  calcPlan();
+}
+function readList(kind) {
+  return Array.prototype.map.call(document.querySelectorAll('.prow[data-kind="' + kind + '"]'), function (r) {
+    return { name: r.querySelector('.pname').value.trim(), amount: r.querySelector('.pamt').value };
+  }).filter(function (x) { return x.name || x.amount !== ''; });
+}
+function readPlan() {
+  return { startup: readList('startup'), monthly: readList('monthly'), markup: $('plMarkup').value, loss: $('plLoss').value,
+    days: $('plDays').value, sales: $('plSales').value, profit: $('plProfit').value,
+    months: $('plMonths').value, spend: $('plSpend').value,
+    inflation: $('plInflation').value, area: $('plArea').value, kwh: $('plKwh').value };
+}
+function span(m) {
+  if (m === null) return 'Never at this level';
+  return m.toFixed(1) + ' months' + (m >= 12 ? ' (about ' + (m / 12).toFixed(1) + ' years)' : '');
+}
+function calcPlan() {
+  var p = readPlan(), n = function (v) { return v === '' || isNaN(Number(v)) ? 0 : Number(v); };
+  var sum = function (l) { return l.reduce(function (t, x) { return t + n(x.amount); }, 0); };
+  var startup = sum(p.startup), monthly = sum(p.monthly), days = n(p.days), mk = n(p.markup), loss = n(p.loss);
+  $('startupTotal').textContent = 'Total startup money: ' + peso(startup);
+  $('monthlyTotal').textContent = 'Total each month: ' + peso(monthly);
+  renderSuggest();
+  var box = $('planResult');
+  if (!(days >= 1 && days <= 31) || !(mk > 0)) {
+    box.innerHTML = '<h2>Your results</h2><p>Please fill in how much you add on top of what you paid, and the days open each month.</p>';
+    return;
+  }
+  // of every peso sold, this much is left after paying for the goods and any losses
+  var left = mk / (100 + mk) - loss / 100;
+  if (left <= 0) {
+    box.innerHTML = '<h2>Your results</h2><p class="low">After spoiled, stolen or unpaid items, nothing is left from your sales. Add more on top of your prices, or lower that number.</p>';
+    return;
+  }
+  var blanks = p.startup.concat(p.monthly).filter(function (x) { return x.name && x.amount === ''; }).length;
+  var perDay = function (extra) { return (monthly + extra) / left / days; };   // sales needed per day
+  var keep = function (sales) { return sales * days * left - monthly; };       // money kept each month
+  var back = function (sales) {
+    var m = keep(sales);
+    return startup > 0 ? (m > 0 ? startup / m : null) : 0;
+  };
+  var s = n(p.sales), spend = n(p.spend), months = n(p.months), want = n(p.profit), infl = n(p.inflation);
+  var be = perDay(0);
+  var cust = function (x) { return spend > 0 ? '<span class="note"> about ' + Math.ceil(x / spend) + ' customers</span>' : ''; };
+  var card = function (l, v) { return '<div class="stat">' + l + '<b>' + v + '</b></div>'; };
+  var html = '<h2>Your results</h2>';
+  if (monthly === 0) html += '<div class="warn">You have not entered any monthly bills yet, so everything below is too good to be true. Add rent and the other bills.</div>';
+  if (blanks) html += '<div class="warn">' + blanks + ' item(s) have a name but no amount. They are counted as ₱0.</div>';
+  html += '<p>Out of every <b>₱100</b> you sell, about <b>₱' + (left * 100).toFixed(2) +
+    '</b> is left after paying for the goods' + (loss ? ' and the spoiled, stolen or unpaid items' : '') +
+    '. That is the money that pays your bills and gives you your earnings.</p>';
+
+  html += '<h2 style="margin-top:12px">How much you must sell</h2><div class="grid">' +
+    card('Each day, just to pay your bills', peso(be) + cust(be));
+  if (want > 0) html += card('Each day, to also keep ' + peso(want) + ' a month', peso(perDay(want)) + cust(perDay(want)));
+  if (months > 0 && startup > 0) html += card('Each day, to get your startup money back in ' + months + ' months',
+    peso(perDay(startup / months)) + cust(perDay(startup / months)));
+  html += '</div>';
+
+  if (infl > 0) {
+    var up = 1 + infl / 100;
+    html += '<h2 style="margin-top:12px">If prices keep going up (' + infl + '% a year)</h2><div class="grid">' +
+      card('Your monthly bills after 1 year', peso(monthly * up) + '<span class="note"> ' + peso(monthly * (up - 1)) + ' more</span>') +
+      card('Daily sales needed to pay bills after 1 year', peso(be * up)) + '</div>' +
+      '<p class="note">This assumes you also raise your selling prices as your costs go up. If you do not, your clean profit shrinks.</p>';
+  }
+
+  if (s > 0) {
+    var m = keep(s);
+    html += '<h2 style="margin-top:12px">If you sell ' + peso(s) + ' a day</h2><div class="grid">' +
+      card('You sell each month', peso(s * days)) +
+      card('Clean profit each month (after all bills)', '<span class="' + (m < 0 ? 'low' : '') + '">' + (m < 0 ? 'Lose ' + peso(-m) : peso(m)) + '</span>') +
+      card('Clean profit each day', m < 0 ? 'Lose ' + peso(-m / days) : peso(m / days)) +
+      card('Startup money back in', startup > 0 ? span(back(s)) : 'No startup money entered') + '</div>';
+    if (s < be) html += '<div class="warn" style="margin-top:10px">That is less than the ' + peso(be) +
+      ' a day you need to pay your bills, so you would lose money every month.</div>';
+  } else {
+    html += '<p class="note">Type how much you expect to sell each day to see what you would keep.</p>';
+  }
+
+  var rows = [0.5, 0.75, 1, 1.5, 2].map(function (f) {
+    var x = be * f, m = keep(x);
+    var what = Math.abs(m) < 0.5 ? 'Just pays the bills' : (m < 0 ? 'Losing money' : 'Making money');
+    var money = function (v) { return v < -0.005 ? '<span class="low">Lose ' + peso(-v) + '</span>' : peso(Math.max(v, 0)); };
+    return '<tr><td>' + peso(x) + '</td><td>' + money(m / days) + '</td><td>' + money(m) + '</td><td>' +
+      (startup > 0 ? span(back(x)) : '—') + '</td><td>' + what + '</td></tr>';
+  });
+  html += '<h2 style="margin-top:12px">What if you sell more or less?</h2><div class="scroll"><table>' +
+    '<tr><th>If you sell each day</th><th>Clean profit each day</th><th>Clean profit each month</th><th>Startup money back in</th><th></th></tr>' +
+    rows.join('') + '</table></div>' +
+    '<p class="note">These numbers assume you sell the same amount every day from the first day. A new store usually starts slower, so it takes longer. ' +
+    'Your opening stock is counted as startup money to be safe, although part of it comes back as you sell.</p>';
+  html += '<h2 style="margin-top:12px">How these numbers are worked out</h2><ol class="how">' +
+    '<li><b>Add up your monthly bills:</b> ' + peso(monthly) + '.</li>' +
+    '<li><b>How much of each sale is really yours.</b> You add ' + mk + '% on top of what you paid. An item you buy for ₱100 sells for ₱' +
+      (100 + mk).toFixed(2) + ', so ₱' + mk.toFixed(2) + ' of that is yours. That is ₱' + (mk / (100 + mk) * 100).toFixed(2) +
+      ' out of every ₱100 you sell.' + (loss ? ' Then we take away ' + loss + '% for spoiled, stolen or unpaid items, which leaves <b>₱' + (left * 100).toFixed(2) + '</b> out of every ₱100.' : '') + '</li>' +
+    '<li><b>Sales needed just to pay your bills:</b> ' + peso(monthly) + ' ÷ ' + left.toFixed(4) + ' = <b>' + peso(monthly / left) +
+      ' a month</b>. Divide by ' + days + ' days = <b>' + peso(be) + ' a day</b>.</li>' +
+    (s > 0 ?
+      '<li><b>If you sell ' + peso(s) + ' a day:</b> ' + peso(s) + ' × ' + days + ' days = ' + peso(s * days) + ' a month. Multiply by ' + left.toFixed(4) +
+        ' = ' + peso(s * days * left) + ' left after paying for the goods. Take away your bills of ' + peso(monthly) + ' = <b>' + (keep(s) < 0 ? 'lose ' + peso(-keep(s)) : peso(keep(s))) +
+        ' clean profit a month</b>. Divide by ' + days + ' = ' + (keep(s) < 0 ? 'lose ' + peso(-keep(s) / days) : peso(keep(s) / days)) + ' a day.</li>' +
+      '<li><b>Getting your startup money back:</b> ' + (startup > 0 && keep(s) > 0 ? peso(startup) + ' ÷ ' + peso(keep(s)) + ' a month = <b>' + span(back(s)) + '</b>.' :
+        (startup > 0 ? 'You are not making a clean profit at this level, so the startup money is never paid back.' : 'You entered no startup money.')) + '</li>'
+      : '<li>Type how much you expect to sell each day to see your clean profit and when your startup money is paid back.</li>') +
+    (infl > 0 ? '<li><b>Rising prices:</b> ' + peso(monthly) + ' × ' + (1 + infl / 100).toFixed(3) + ' = ' + peso(monthly * (1 + infl / 100)) + ' a month after one year.</li>' : '') +
+    '</ol>';
+  box.innerHTML = html;
+}
+
+/* ---------- Suggested Cebu costs (public information, checked Dec 2026) ---------- */
+var SUGGEST = {
+  asOf: 'December 2026', inflation: 7.4,
+  rentPerSqm: 650,      // average asking rent for commercial space in Cebu (Lamudi)
+  kwhRate: 15.41,       // VECO residential rate, Dec 2026 - Jan 2027 billing
+  waterM3: 15, waterMin: 259.16, waterRate: 28.64,   // MCWD residential, from April 2026
+  internet: 1500,
+  sources: [
+    ['Rent', 'https://www.lamudi.com.ph/rent/cebu/cebu-1/commercial/'],
+    ['Electricity', 'https://www.visayanelectric.com/post/visayan-electric-announces-p0-28-kwh-rate-drop-for-december-january-billing'],
+    ['Water', 'https://mb.com.ph/2026/03/28/mcwd-implements-final-10-rate-hike-on-april-1'],
+    ['Internet', 'https://www.yugatech.com/guides/2025-postpaid-fiber-plans-in-the-philippines-pldt-globe-converge-sky'],
+    ['Inflation', 'https://www.gmanetwork.com/news/money/economy/1011639/inflation-eases-to-7-4-in-november-2026/story/']
+  ]
+};
+function suggestions() {
+  var area = Number($('plArea').value) || 0, kwh = Number($('plKwh').value) || 0;
+  var m3 = SUGGEST.waterM3, water = SUGGEST.waterMin + Math.max(m3 - 10, 0) * SUGGEST.waterRate;
+  return [
+    { name: 'Rent', amount: Math.round(area * SUGGEST.rentPerSqm * 100) / 100,
+      basis: area + ' sqm × ' + peso(SUGGEST.rentPerSqm) + ' per sqm (average asking rent for commercial space in Cebu). Prime spots cost more; one Kasambagan shop was listed at ₱750 per sqm plus ₱125 per sqm common charges.' },
+    { name: 'Electricity', amount: Math.round(kwh * SUGGEST.kwhRate * 100) / 100,
+      basis: kwh + ' kWh × ' + peso(SUGGEST.kwhRate) + ' (VECO residential rate, Dec 2026). I could not find VECO\'s commercial rate, which is usually higher. A freezer or ref uses a lot.' },
+    { name: 'Water', amount: Math.round(water * 100) / 100,
+      basis: m3 + ' cubic meters a month at MCWD\'s residential rates (' + peso(SUGGEST.waterMin) + ' for the first 10, then ' + peso(SUGGEST.waterRate) + ' each). Commercial rates were not found.' },
+    { name: 'Internet / phone', amount: SUGGEST.internet,
+      basis: 'Cheapest Globe and Converge fiber plans in a January 2025 listing (PLDT had a ₱899 plan). Prices may have changed. Skip it if you do not need it.' }
+  ];
+}
+function renderSuggest() {
+  $('sgDate').textContent = SUGGEST.asOf;
+  $('sgSources').innerHTML = 'Sources: ' + SUGGEST.sources.map(function (s) {
+    return '<a href="' + s[1] + '" target="_blank" rel="noopener">' + s[0] + '</a>';
+  }).join(' · ') + '. Inflation (' + SUGGEST.inflation + '%) is the November 2026 figure.';
+  var list = suggestions(), total = list.reduce(function (t, x) { return t + x.amount; }, 0);
+  table('suggestTable', ['Bill', 'Suggested each month', 'Where it comes from'], list.map(function (x) {
+    return '<tr><td>' + x.name + '</td><td>' + peso(x.amount) + '</td><td style="white-space:normal;min-width:260px">' + x.basis + '</td></tr>';
+  }).concat('<tr><td><b>Total</b></td><td><b>' + peso(total) + '</b></td><td></td></tr>'));
+}
+function fillSuggest() {
+  var rows = document.querySelectorAll('.prow[data-kind="monthly"]');
+  var typed = Array.prototype.filter.call(rows, function (r) {
+    return SUGGEST_NAMES().indexOf(r.querySelector('.pname').value.trim().toLowerCase()) >= 0 && r.querySelector('.pamt').value !== '';
+  });
+  if (typed.length && !confirm('This replaces the amounts you already typed for rent, electricity, water and internet. Continue?')) return;
+  suggestions().forEach(function (x) {
+    var row = Array.prototype.filter.call(document.querySelectorAll('.prow[data-kind="monthly"]'), function (r) {
+      return r.querySelector('.pname').value.trim().toLowerCase() === x.name.toLowerCase();
+    })[0];
+    if (!row) {
+      $('monthlyList').insertAdjacentHTML('beforeend', planRow('monthly', x.name, ''));
+      row = $('monthlyList').lastElementChild;
+    }
+    row.querySelector('.pamt').value = x.amount;
+  });
+  calcPlan();
+  say('Suggested costs added. Change any amount you know better.');
+}
+function SUGGEST_NAMES() { return ['rent', 'electricity', 'water', 'internet / phone']; }
+
+/* ---------- Barcodes, scanning and receipts ---------- */
+var cart = [], currentReceipt = null;
+var ZXING_URL = 'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';
+function round2(n) { return Math.round((n + Number.EPSILON) * 100) / 100; }
+
+function barcodeFormat(code) {
+  return /^\d{13}$/.test(code) ? 'EAN13' : /^\d{12}$/.test(code) ? 'UPC' : /^\d{8}$/.test(code) ? 'EAN8' : 'CODE128';
+}
+function drawBarcode(svg, code, height, font) {
+  if (typeof JsBarcode === 'undefined') return false;
+  var opts = { format: barcodeFormat(code), displayValue: true, height: height, margin: 2, fontSize: font, width: 2 };
+  try { JsBarcode(svg, code, opts); }
+  catch (e) { try { opts.format = 'CODE128'; JsBarcode(svg, code, opts); } catch (e2) { return false; } }
+  return true;
+}
+
+function renderBarcodes() {
+  var rows = data.items.map(function (i) {
+    return '<tr><td>' + esc(i.item) + '</td><td>' + esc(i.category) + '</td>' +
+      '<td><input class="bccode" data-item="' + esc(i.item) + '" value="' + esc(i.barcode) +
+      '" placeholder="Scan or type the barcode" style="width:230px"></td>' +
+      '<td class="bcpic" data-code="' + esc(i.barcode) + '"></td><td>' +
+      '<button class="small" data-bcsave="' + esc(i.item) + '">Save code</button> ' +
+      (i.barcode
+        ? '<button class="small" data-bcprint="' + esc(i.item) + '">Print label</button> <button class="small del" data-bcremove="' + esc(i.item) + '">Remove</button>'
+        : '<button class="small" data-bcmake="' + esc(i.item) + '">Make one for me</button>') + '</td></tr>';
+  });
+  table('barcodeTable', ['Item', 'Category', 'Barcode', 'Picture', ''], rows);
+  Array.prototype.forEach.call(document.querySelectorAll('#barcodeTable .bcpic'), function (td) {
+    if (!td.dataset.code) return;
+    td.innerHTML = '<svg></svg>';
+    drawBarcode(td.firstChild, td.dataset.code, 34, 11);
+  });
+}
+
+function printLabels(names) {
+  if (typeof JsBarcode === 'undefined') { say('The barcode pictures could not load. Check your internet connection and refresh the page.', true); return; }
+  var copies = Math.max(1, Math.min(100, Math.floor(Number($('lblCopies').value) || 1)));
+  var list = data.items.filter(function (i) { return i.barcode && names.indexOf(i.item) >= 0; });
+  if (!list.length) { say('There are no barcodes to print yet. Make them first.', true); return; }
+  var html = '';
+  list.forEach(function (i) {
+    for (var c = 0; c < copies; c++) html += '<div class="label"><div>' + esc(i.item) + '</div><svg data-code="' + esc(i.barcode) + '"></svg></div>';
+  });
+  var area = $('printArea');
+  area.className = 'labels';
+  area.innerHTML = html;
+  Array.prototype.forEach.call(area.querySelectorAll('svg'), function (svg) { drawBarcode(svg, svg.getAttribute('data-code'), 50, 14); });
+  window.print();
+}
+
+/* ----- scanning ----- */
+function scanMsg(text, bad) {
+  var m = $('scanMsg');
+  m.textContent = text;
+  m.className = 'note ' + (text ? (bad ? 'bad' : 'ok') : '');
+}
+function beep(ok) {
+  try {
+    var C = window.AudioContext || window.webkitAudioContext;
+    if (!C) return;
+    var a = beep.ctx || (beep.ctx = new C()), o = a.createOscillator(), g = a.createGain();
+    o.frequency.value = ok ? 1000 : 300; g.gain.value = 0.08;
+    o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + 0.08);
+  } catch (e) {}
+}
+function findScan(text) {
+  var t = text.trim().toLowerCase();
+  if (!t) return {};
+  var items = data.items;
+  var byCode = items.filter(function (i) { return i.barcode && i.barcode.toLowerCase() === t; });
+  if (byCode.length) return { item: byCode[0] };
+  var exact = items.filter(function (i) { return i.item.toLowerCase() === t; });
+  if (exact.length) return { item: exact[0] };
+  var part = items.filter(function (i) { return i.item.toLowerCase().indexOf(t) >= 0; });
+  if (part.length === 1) return { item: part[0] };
+  if (part.length > 1) return { many: part.slice(0, 5) };
+  return {};
+}
+function handleScan(text) {
+  if (!data || !text.trim()) return;
+  var r = findScan(text);
+  if (r.many) { beep(false); scanMsg('Several items match: ' + r.many.map(function (i) { return i.item; }).join(', ') + '. Type more of the name.', true); return; }
+  if (!r.item) { beep(false); scanMsg('No item has the barcode or name "' + text.trim() + '". Add it under Stock In, then save its barcode in the Barcodes tab.', true); return; }
+  var it = r.item, line = cart.filter(function (l) { return l.item === it.item; })[0];
+  var wanted = (line ? Number(line.qty) : 0) + 1;
+  if (it.left <= 0) { beep(false); scanMsg('No stock left of ' + it.item + '. Record it under Stock In first.', true); return; }
+  if (wanted > it.left + 1e-9) { beep(false); scanMsg('Only ' + it.left + ' of ' + it.item + ' left in stock.', true); return; }
+  if (line) line.qty = wanted;
+  else cart.push({ item: it.item, qty: 1, price: it.price === null ? '' : it.price });
+  beep(true);
+  scanMsg('Added ' + it.item + (it.price === null ? '. It has no suggested price yet, so type the price.' : ' at ' + peso(it.price) + '.'));
+  renderCart();
+}
+
+function cartTotal() {
+  return round2(cart.reduce(function (t, l) { return t + round2((Number(l.qty) || 0) * (Number(l.price) || 0)); }, 0));
+}
+function updateTotals() {
+  var total = cartTotal(), cash = $('cashBox').value;
+  $('cartTotal').textContent = peso(total);
+  $('cartChange').textContent = cash === '' ? '—' : (Number(cash) >= total ? peso(round2(Number(cash) - total)) : 'Short by ' + peso(round2(total - Number(cash))));
+  Array.prototype.forEach.call(document.querySelectorAll('#cartTable .lt'), function (td, i) {
+    td.textContent = cart[i] && cart[i].price !== '' ? peso(round2((Number(cart[i].qty) || 0) * Number(cart[i].price))) : '—';
+  });
+  // stock left, with a warning when the quantity is more than what is in stock
+  Array.prototype.forEach.call(document.querySelectorAll('#cartTable .sl'), function (td, i) {
+    var l = cart[i], it = l && data.items.filter(function (x) { return x.item === l.item; })[0], left = it ? it.left : 0;
+    var over = l && Number(l.qty) > left + 1e-9;
+    td.textContent = left + (over ? ' (not enough)' : '');
+    td.className = 'sl' + (over ? ' low' : '');
+  });
+}
+function renderCart() {
+  if (!cart.length) $('cartTable').innerHTML = '<tr><td>Nothing scanned yet.</td></tr>';
+  else {
+    table('cartTable', ['Item', 'Quantity', 'Price each', 'Amount', 'Stock left', ''], cart.map(function (l, idx) {
+      return '<tr><td>' + esc(l.item) + '</td><td><button class="small" data-q="-1" data-i="' + idx + '">−</button> ' +
+        '<input type="number" class="cq" data-i="' + idx + '" min="0.01" step="any" value="' + esc(l.qty) + '"> ' +
+        '<button class="small" data-q="1" data-i="' + idx + '">+</button></td>' +
+        '<td><input type="number" class="cp" data-i="' + idx + '" min="0.01" step="any" value="' + esc(l.price) + '" placeholder="Type price"></td>' +
+        '<td class="lt"></td><td class="sl"></td>' +
+        '<td><button class="small del" data-crm="' + idx + '">Remove</button></td></tr>';
+    }));
+  }
+  updateTotals();
+}
+function pay() {
+  if (!cart.length) { scanMsg('Scan an item first.', true); return; }
+  var total = cartTotal(), cash = $('cashBox').value, problem = '';
+  cart.forEach(function (l) {
+    var it = data.items.filter(function (i) { return i.item === l.item; })[0];
+    if (problem) return;
+    if (!(Number(l.qty) > 0)) problem = 'Type the quantity of ' + l.item + '.';
+    else if (!(Number(l.price) > 0)) problem = 'Type the price of ' + l.item + '.';
+    else if (!it || Number(l.qty) > it.left + 1e-9) problem = 'Not enough stock of ' + l.item + '.';
+  });
+  if (!problem && cash !== '' && Number(cash) < total) problem = 'The cash received is less than the total.';
+  if (problem) { scanMsg(problem, true); return; }
+  call('checkout', [{ lines: cart.map(function (l) { return { item: l.item, qty: Number(l.qty), price: Number(l.price) }; }), cash: cash }], function () {
+    cart = []; $('cashBox').value = '';
+    renderCart();
+    showReceipt(data.receipts[0]);
+    scanMsg('');
+    say('Sale recorded. Receipt ' + data.receipts[0].no + '.');
+    $('scanBox').focus();
+  });
+}
+
+/* ----- receipts ----- */
+function receiptHtml(r) {
+  var s = data.settings;
+  var lines = r.lines.map(function (l) {
+    return '<div>' + esc(l.item) + '</div><div class="rl"><span>' + l.qty + ' × ' + peso(l.price) + '</span><span>' + peso(l.total) + '</span></div>';
+  }).join('');
+  return '<div class="rc"><div class="c"><b>' + esc(s.storeName || 'Receipt') + '</b></div>' +
+    '<div class="c">' + esc(r.date) + ' ' + esc(r.time) + '</div><div class="c">Receipt no. ' + esc(r.no) + '</div><hr>' + lines + '<hr>' +
+    '<div class="rl"><b>TOTAL</b><b>' + peso(r.total) + '</b></div>' +
+    (r.cash === '' ? '' : '<div class="rl"><span>Cash</span><span>' + peso(r.cash) + '</span></div><div class="rl"><span>Change</span><span>' + peso(r.change) + '</span></div>') +
+    (s.receiptNote ? '<hr><div class="c">' + esc(s.receiptNote) + '</div>' : '') + '</div>';
+}
+function showReceipt(r) {
+  if (!r) return;
+  currentReceipt = r;
+  $('receiptView').innerHTML = receiptHtml(r);
+  $('receiptCard').style.display = '';
+  $('receiptCard').scrollIntoView();
+}
+function printReceipt() {
+  if (!currentReceipt) return;
+  var area = $('printArea');
+  area.className = 'receipt';
+  area.innerHTML = receiptHtml(currentReceipt);
+  window.print();
+}
+function renderReceipts() {
+  table('receiptTable', ['Receipt no.', 'Date', 'Time', 'Items', 'Total', ''], data.receipts.map(function (r) {
+    return '<tr><td>' + esc(r.no) + '</td><td>' + esc(r.date) + '</td><td>' + esc(r.time) + '</td><td>' + r.lines.length +
+      '</td><td>' + peso(r.total) + '</td><td><button class="small" data-rc="' + esc(r.no) + '">View / print</button></td></tr>';
+  }));
+}
+
+/* ----- phone camera (works only where the browser allows it) ----- */
+var cam = { stream: null, timer: null, reader: null, last: '', at: 0 };
+function loadScript(url) {
+  return new Promise(function (ok, fail) {
+    var s = document.createElement('script');
+    s.src = url; s.onload = ok; s.onerror = function () { fail(new Error('could not load the camera reader')); };
+    document.head.appendChild(s);
+  });
+}
+function camFound(code) {
+  var now = Date.now();
+  var same = code === cam.last && now - cam.at < 1200;   // still in front of the camera = same item
+  cam.last = code; cam.at = now;                         // keeps counting as "in view" while it is seen
+  if (!same) handleScan(code);
+}
+function stopCamera() {
+  if (cam.timer) clearInterval(cam.timer);
+  cam.timer = null;
+  if (cam.reader) { try { cam.reader.reset(); } catch (e) {} cam.reader = null; }
+  if (cam.stream) cam.stream.getTracks().forEach(function (t) { t.stop(); });
+  cam.stream = null;
+  $('camBox').style.display = 'none';
+  $('camBtn').textContent = 'Use live camera';
+}
+function startCamera() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    scanMsg('This browser cannot use the camera here. Use a barcode scanner, or type the code.', true); return;
+  }
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }).then(function (stream) {
+    var v = $('camVideo');
+    cam.stream = stream;
+    $('camBox').style.display = ''; $('camBtn').textContent = 'Stop camera';
+    if ('BarcodeDetector' in window) {
+      v.srcObject = stream;
+      return v.play().then(function () {
+        var det = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39'] });
+        cam.timer = setInterval(function () {
+          det.detect(v).then(function (r) { if (r.length) camFound(r[0].rawValue); }).catch(function () {});
+        }, 300);
+      });
+    }
+    // other browsers: a reader library starts the video itself and scans it
+    return loadScript(ZXING_URL).then(function () {
+      cam.reader = new ZXing.BrowserMultiFormatReader();
+      return cam.reader.decodeFromStream(stream, v, function (result) { if (result) camFound(result.getText()); });
+    });
+  }).catch(function (e) {
+    stopCamera();
+    scanMsg('The camera could not be opened (' + (e && e.message ? e.message : e) + '). Live video is blocked on many Apps Script pages, so use "Take a photo of the barcode" instead, or a barcode scanner, or type the code.', true);
+  });
+}
+
+$('scanBox').addEventListener('keydown', function (e) {
+  if (e.key === 'Enter') { e.preventDefault(); var v = this.value; this.value = ''; handleScan(v); }
+});
+$('cartTable').addEventListener('input', function (e) {
+  var i = e.target.dataset.i;
+  if (i === undefined) return;
+  if (e.target.classList.contains('cq')) cart[i].qty = e.target.value;
+  if (e.target.classList.contains('cp')) cart[i].price = e.target.value;
+  updateTotals();
+});
+$('cashBox').addEventListener('input', updateTotals);
+$('barcodeTable').addEventListener('keydown', function (e) {
+  if (e.key === 'Enter' && e.target.classList.contains('bccode')) {
+    e.preventDefault();
+    e.target.closest('tr').querySelector('[data-bcsave]').click();
+  }
+});
+/* ----- photo of a barcode (works where live video is blocked, e.g. inside Apps Script) ----- */
+function photoImage(file) {
+  return new Promise(function (ok, fail) {
+    var url = URL.createObjectURL(file), img = new Image();
+    img.onload = function () { URL.revokeObjectURL(url); ok(img); };
+    img.onerror = function () { fail(new Error('that file is not a picture')); };
+    img.src = url;
+  });
+}
+function scaledImage(img, side) {
+  var k = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+  c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return new Promise(function (ok) {
+    var out = new Image();
+    out.onload = function () { ok(out); };
+    out.src = c.toDataURL('image/jpeg', 0.92);
+  });
+}
+function decodePhoto(file) {
+  var formats = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39'];
+  var det = 'BarcodeDetector' in window ? new BarcodeDetector({ formats: formats }) : null, reader = null;
+  var ready = window.ZXing ? Promise.resolve() : loadScript(ZXING_URL);
+  return ready.then(function () {
+    var hints = new Map(), F = ZXing.BarcodeFormat;
+    hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+    hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128, F.CODE_39]);
+    reader = new ZXing.BrowserMultiFormatReader(hints);
+    return photoImage(file);
+  }).then(function (img) {
+    var sides = [1600, 1000, 2400], i = 0;
+    var attempt = function () {
+      if (i >= sides.length) return null;                       // different sizes help with blurry or very large photos
+      return scaledImage(img, sides[i++]).then(function (scaled) {
+        var viaBrowser = det ? det.detect(scaled).then(function (r) { return r.length ? r[0].rawValue : null; }).catch(function () { return null; }) : Promise.resolve(null);
+        return viaBrowser.then(function (code) {
+          return code || reader.decodeFromImageElement(scaled).then(function (r) { return r.getText(); }).catch(function () { return null; });
+        }).then(function (code) { return code || attempt(); });
+      });
+    };
+    return attempt();
+  });
+}
+$('photoBtn').addEventListener('click', function () { $('photoInput').click(); });
+$('photoInput').addEventListener('change', function () {
+  var file = this.files && this.files[0];
+  this.value = '';
+  if (!file || !data) return;
+  scanMsg('Reading the photo…');
+  decodePhoto(file).then(function (code) {
+    if (code) handleScan(code);
+    else { beep(false); scanMsg('Could not read a barcode in that photo. Move closer so the barcode fills the picture, keep it flat and well lit, then try again.', true); }
+  }).catch(function (e) {
+    scanMsg('Could not read the photo (' + (e && e.message ? e.message : e) + '). Check your internet connection and try again.', true);
+  });
+});
+
+window.addEventListener('afterprint', function () { $('printArea').innerHTML = ''; });
+
+/* ---------- Actual profit ---------- */
+function ymd(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+function ymdDate(s) { var p = s.split('-'); return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2])); }
+function addDaysTo(s, n) { var d = ymdDate(s); d.setDate(d.getDate() + n); return ymd(d); }
+function gain(v) { return v < -0.005 ? '<span class="low">Lose ' + peso(-v) + '</span>' : peso(Math.max(v, 0)); }
+
+function profitRange() {
+  var t = data.today, d = ymdDate(t), kind = $('pfRange').value, first = data.daily.length ? data.daily[0].date : t;
+  if (kind === 'today') return [t, t];
+  if (kind === 'week') return [addDaysTo(t, -((d.getDay() + 6) % 7)), t];            // week starts on Monday
+  if (kind === 'month') return [ymd(new Date(d.getFullYear(), d.getMonth(), 1)), t];
+  if (kind === 'lastmonth') return [ymd(new Date(d.getFullYear(), d.getMonth() - 1, 1)), ymd(new Date(d.getFullYear(), d.getMonth(), 0))];
+  if (kind === 'days30') return [addDaysTo(t, -29), t];
+  if (kind === 'year') return [d.getFullYear() + '-01-01', t];
+  if (kind === 'all') return [first, t];
+  return [$('pfFrom').value, $('pfTo').value];
+}
+function renderProfit() {
+  var custom = $('pfRange').value === 'custom';
+  $('pfFromL').style.display = $('pfToL').style.display = custom ? '' : 'none';
+  if (custom && !$('pfFrom').value) { $('pfFrom').value = ymd(new Date(ymdDate(data.today).getFullYear(), ymdDate(data.today).getMonth(), 1)); $('pfTo').value = data.today; }
+  var r = profitRange(), from = r[0], to = r[1];
+  if (!from || !to || from > to) {
+    $('pfCards').innerHTML = '<div class="warn">Choose a start date that is on or before the end date.</div>';
+    ['pfMonths', 'pfExpenses', 'pfDays'].forEach(function (id) { $(id).innerHTML = ''; });
+    return;
+  }
+  var inRange = function (d) { return d >= from && d <= to; };
+  var rows = data.daily.filter(function (x) { return inRange(x.date); });
+  var sum = function (list, k) { return round2(list.reduce(function (t, x) { return t + x[k]; }, 0)); };
+  var sales = sum(rows, 'sales'), cost = sum(rows, 'cost'), exp = sum(rows, 'expenses');
+  var profit = round2(sales - cost - exp);
+  var days = Math.round((ymdDate(to) - ymdDate(from)) / 86400000) + 1;
+  var card = function (l, v, cls) { return '<div class="stat">' + l + '<b' + (cls ? ' class="' + cls + '"' : '') + '>' + v + '</b></div>'; };
+  $('pfCards').innerHTML = card('Sales (money from customers)', peso(sales)) +
+    card('Cost of the items you sold', '− ' + peso(cost)) + card('Expenses (rent, bills, etc.)', '− ' + peso(exp)) +
+    card('Clean profit', gain(profit), profit < 0 ? 'low' : 'price') +
+    card('Average clean profit per day (' + days + (days === 1 ? ' day)' : ' days)'), gain(round2(profit / days))) +
+    card('Out of every ₱100 sold, you keep', sales > 0 ? gain(round2(profit / sales * 100)) : '—');
+
+  var months = {};
+  data.daily.forEach(function (x) {
+    var m = months[x.date.slice(0, 7)] || (months[x.date.slice(0, 7)] = { sales: 0, cost: 0, expenses: 0 });
+    m.sales += x.sales; m.cost += x.cost; m.expenses += x.expenses;
+  });
+  table('pfMonths', ['Month', 'Sales', 'Cost of items sold', 'Expenses', 'Clean profit'], Object.keys(months).sort().reverse().map(function (k) {
+    var m = months[k];
+    return '<tr><td>' + k + '</td><td>' + peso(m.sales) + '</td><td>' + peso(m.cost) + '</td><td>' + peso(m.expenses) + '</td><td><b>' + gain(round2(m.sales - m.cost - m.expenses)) + '</b></td></tr>';
+  }));
+
+  var types = {};
+  data.expenses.forEach(function (e) { if (inRange(e.cells[0])) types[e.cells[1]] = (types[e.cells[1]] || 0) + Number(e.cells[3]); });
+  var typeRows = Object.keys(types).sort(function (a, b) { return types[b] - types[a]; }).map(function (k) {
+    return '<tr><td>' + esc(k) + '</td><td>' + peso(types[k]) + '</td></tr>';
+  });
+  table('pfExpenses', ['Expense', 'Amount'], typeRows.concat(typeRows.length ? ['<tr><td><b>Total</b></td><td><b>' + peso(exp) + '</b></td></tr>'] : []));
+
+  table('pfDays', ['Date', 'Sales', 'Cost of items sold', 'Expenses', 'Clean profit'], rows.slice().reverse().map(function (x) {
+    return '<tr><td>' + x.date + '</td><td>' + peso(x.sales) + '</td><td>' + peso(x.cost) + '</td><td>' + peso(x.expenses) + '</td><td>' + gain(round2(x.sales - x.cost - x.expenses)) + '</td></tr>';
+  }));
+}
+$('pfRange').addEventListener('change', function () { if (data) renderProfit(); });
+$('pfFrom').addEventListener('change', function () { if (data) renderProfit(); });
+$('pfTo').addEventListener('change', function () { if (data) renderProfit(); });
+
+var openItem = null;
+function pct(n) { return n === null ? '—' : n + '%'; }
+
+function breakdown(i) {
+  var p = data.pricing;
+  if (i.price === null) {
+    return '<b>' + esc(i.item) + '</b>: no selling price yet. ' + (i.problem
+      ? 'This item has an incomplete row in the Sheet (see warnings).'
+      : 'Overhead is not available (see Price Settings).') + ' Unit purchase cost: ' + peso(i.unitCost) + '.';
+  }
+  var rows = [
+    ['Unit purchase cost', peso(i.unitCost), 'Average cost of the stock on hand (last cost if none is left)'],
+    ['Allocated overhead', peso(i.overheadCost), peso(i.unitCost) + ' × ' + i.overheadPct + '% (' +
+      (p.source === 'fixed' ? 'your fixed overhead' : 'automatic overhead') + ')'],
+    ['Total cost', peso(i.totalCost), 'Unit cost + overhead'],
+    ['Markup', i.markup + '%', i.customMarkup ? 'Set for this item' : 'Default markup'],
+    ['Profit at markup', peso(i.markupProfit), peso(i.totalCost) + ' × ' + i.markup + '%'],
+    ['Computed selling price', peso(i.computed), 'Total cost + profit'],
+    ['Rounding', peso(i.rounding), 'Rounded up to the next ' + peso(data.settings.rounding)],
+    ['<b>Final selling price</b>', '<b>' + peso(i.price) + '</b>', ''],
+    ['Actual profit per unit', peso(i.profit), 'Final price − total cost'],
+    ['Profit margin', i.margin + '%', 'Actual profit ÷ selling price (markup is profit ÷ total cost)']
+  ];
+  return '<b>Product: ' + esc(i.item) + '</b><table class="break">' + rows.map(function (r) {
+    return '<tr><td>' + r[0] + '</td><td class="num">' + r[1] + '</td><td class="note">' + r[2] + '</td></tr>';
+  }).join('') + '</table>';
+}
+
+function renderItems() {
+  var q = $('search').value.toLowerCase();
+  var rows = [];
+  data.items.filter(function (i) { return (i.item + ' ' + i.category).toLowerCase().indexOf(q) >= 0; })
+    .forEach(function (i) {
+      rows.push('<tr><td>' + esc(i.item) + '</td><td>' + esc(i.category) + '</td><td>' + i.lastBought +
+        '</td><td>' + i.bought + '</td><td>' + i.sold +
+        '</td><td class="' + (i.low ? 'low' : '') + '">' + i.left + (i.low ? ' (low)' : '') +
+        '</td><td>' + peso(i.unitCost) + '</td><td>' + peso(i.overheadCost) + '</td><td>' + peso(i.totalCost) +
+        '</td><td><input type="number" min="0" step="any" class="markup" data-item="' + esc(i.item) +
+        '" value="' + (i.customMarkup ? i.markup : '') + '" placeholder="' + i.markup + '"></td>' +
+        '<td>' + peso(i.profit) + '</td><td class="price">' + (i.price === null ? 'Not available' : peso(i.price)) +
+        '</td><td><button class="small" data-detail="' + esc(i.item) + '">Details</button></td></tr>');
+      if (openItem === i.item) rows.push('<tr class="detail"><td colspan="13">' + breakdown(i) + '</td></tr>');
+    });
+  table('itemTable', ['Item', 'Category', 'Last bought', 'Bought', 'Sold', 'Left', 'Unit cost', 'Overhead',
+    'Total cost', 'Markup %', 'Profit', 'Selling price', ''], rows);
+}
+
+function renderPricing() {
+  var p = data.pricing, s = data.settings, list = [];
+  if (p.overhead === null) {
+    list.push('<b>Selling prices are not being computed</b> because overhead cannot be worked out reliably. ' +
+      (s.overheadOverride === '' ? 'Keep recording, or enter a fixed overhead % in Price Settings.' : 'Check your fixed overhead %.'));
+    if (s.overheadOverride === '') list = list.concat(p.reasons);
+  } else if (p.source === 'fixed' && p.overhead > s.maxOverhead) {
+    list.push('Your fixed overhead of ' + p.overhead + '% is very high. Please double-check it.');
+  }
+  list = list.concat(p.warnings.map(esc));
+  $('alerts').innerHTML = list.length ? '<div class="warn"><ul>' + list.map(function (w) {
+    return '<li>' + w + '</li>';
+  }).join('') + '</ul></div>' : '';
+
+  var stats = [['Operating expenses', peso(p.expenses)], ['Merchandise purchases', peso(p.purchases)],
+    ['Units purchased', p.units], ['Average cost per unit', peso(p.averageCost)],
+    ['Computed overhead', pct(p.autoPct)], ['Overhead used for prices', pct(p.overhead)]];
+  var html = '<h2>Pricing summary</h2><p class="note">Records from ' + p.from + ' to ' + p.to + '</p>' +
+    '<div class="grid">' + stats.map(function (x) {
+      return '<div class="stat">' + x[0] + '<b>' + x[1] + '</b></div>';
+    }).join('') + '</div>' +
+    '<p><b>Overhead % = operating expenses ÷ merchandise purchases × 100</b><br>' +
+    (p.autoPct === null ? 'Not enough data to compute.' : peso(p.expenses) + ' ÷ ' + peso(p.purchases) + ' × 100 = ' + p.autoPct + '%') +
+    (p.source === 'fixed' ? '<br>You are using a fixed ' + p.overhead + '% instead.' : '') + '</p>' +
+    (s.overheadOverride === '' && p.reasons.length ? '<p class="low">Automatic overhead not used: ' + p.reasons.join(' ') + '</p>' : '') +
+    (p.soldPct === null ? '' : '<p class="note">Cross-check: against the cost of goods actually sold (' + peso(p.soldCost) +
+      '), overhead would be ' + p.soldPct + '%. If this is much higher than the figure above, you are buying faster than you sell, ' +
+      'and your prices may not fully recover expenses. This figure is for information only.</p>') +
+    '<p><b>Selling price = unit cost + overhead + profit</b>, rounded up to ' + peso(s.rounding) + '<br>' +
+    'Overhead = unit cost × overhead %. Profit = (unit cost + overhead) × markup %.</p>' +
+    '<p class="note">Markup is profit ÷ total cost. Profit margin is profit ÷ selling price. A 15% markup is about a 13% margin.</p>';
+  $('formula').innerHTML = html + '<h2>Estimated profit per product</h2><div class="scroll"><table id="profitTable"></table></div>' +
+    '<p class="note">Estimates assume you sell at the computed price.</p>';
+  table('profitTable', ['Item', 'Selling price', 'Profit / unit', 'Margin', 'Stock left', 'Profit if all stock is sold'],
+    data.items.map(function (i) {
+      return '<tr><td>' + esc(i.item) + '</td><td>' + peso(i.price) + '</td><td>' + peso(i.profit) + '</td><td>' +
+        pct(i.margin) + '</td><td>' + i.left + '</td><td>' + peso(i.stockProfit) + '</td></tr>';
+    }));
+}
+
+function render() {
+  var s = data.summary;
+  $('stats').innerHTML = [['Total sales', s.sales], ['Cost of goods sold', s.costOfSold], ['Gross profit', s.grossProfit],
+    ['Total expenses', s.expenses], ['Net profit', s.netProfit], ['Value of stock left', s.stockValue]]
+    .map(function (x) { return '<div class="stat">' + x[0] + '<b>' + peso(x[1]) + '</b></div>'; }).join('');
+
+  renderItems();
+  historyTable('purchaseTable', ['Date', 'Item', 'Category', 'Qty', 'Unit cost', 'Total'], data.purchases, 'Purchases', [4, 5]);
+  historyTable('salesTable', ['Date', 'Item', 'Qty', 'Price', 'Total'], data.sales, 'Sales', [3, 4]);
+  historyTable('expenseTable', ['Date', 'Type', 'Description', 'Amount'], data.expenses, 'Expenses', [3]);
+
+  var options = function (list) {
+    return list.map(function (v) { return '<option value="' + esc(v) + '">'; }).join('');
+  };
+  $('itemList').innerHTML = options(data.items.map(function (i) { return i.item; }));
+  $('categoryList').innerHTML = options(data.items.map(function (i) { return i.category; })
+    .filter(function (c, i, a) { return c && a.indexOf(c) === i; }));
+
+  if (!planBuilt) buildPlan();
+  var f = $('settingsForm');
+  Object.keys(data.settings).forEach(function (k) { if (f.elements[k]) f.elements[k].value = data.settings[k]; });
+
+  renderPricing();
+  renderBarcodes();
+  renderProfit();
+  renderCart();
+  renderReceipts();
+  saleHint();
+}
+
+function saleHint() {
+  var name = $('saleItem').value.trim().toLowerCase();
+  var item = data && data.items.filter(function (i) { return i.item.toLowerCase() === name; })[0];
+  $('saleHint').textContent = !item ? '' : 'Stock left: ' + item.left + '. ' +
+    (item.price === null ? 'No suggested price yet; type your own.' : 'Suggested price: ' + peso(item.price));
+  return item;
+}
+
+function setDates() {
+  document.querySelectorAll('input[type=date]').forEach(function (i) { if (!i.value) i.value = data.today; });
+}
+
+document.querySelectorAll('nav button').forEach(function (b) {
+  b.onclick = function () {
+    document.querySelectorAll('nav button, section').forEach(function (e) { e.classList.remove('active'); });
+    b.classList.add('active');
+    $(b.dataset.tab).classList.add('active');
+    $('alerts').style.display = (b.dataset.tab === 'planning' || b.dataset.tab === 'profit') ? 'none' : '';
+    if (b.dataset.tab !== 'sale') stopCamera();
+    if (b.dataset.tab === 'sale') setTimeout(function () { $('scanBox').focus(); }, 0);
+    say('');
+  };
+});
+
+document.querySelectorAll('form').forEach(function (form) {
+  form.onsubmit = function (e) {
+    e.preventDefault();
+    var values = {};
+    Array.prototype.forEach.call(form.elements, function (el) { if (el.name) values[el.name] = el.value; });
+    var fn = form.dataset.fn, args = [values];
+    if (form.id === 'purchaseForm' && editId) { fn = 'updatePurchase'; args = [editId, values]; }
+    call(fn, args, function () {
+      if (form.id !== 'settingsForm') { form.reset(); $('saleHint').textContent = ''; setDates(); }
+      if (form.id === 'purchaseForm') stopEdit();
+      say(fn === 'updatePurchase' ? 'Purchase updated.' : 'Saved.');
+    });
+  };
+});
+
+/** Edit a stock-in record: fill the form with it, then save over the same record. */
+var editId = null;
+function startEdit(id) {
+  var r = data.purchases.filter(function (p) { return p.id === id; })[0];
+  if (!r) return;
+  var f = $('purchaseForm').elements, c = r.cells;
+  editId = id;
+  f.namedItem('date').value = c[0]; f.namedItem('item').value = c[1]; f.namedItem('category').value = c[2];
+  f.namedItem('qty').value = c[3]; f.namedItem('cost').value = c[4]; f.namedItem('total').value = c[5];
+  typedTotal = false;
+  $('purchaseTitle').textContent = 'Edit purchase';
+  $('purchaseSave').textContent = 'Save changes';
+  $('purchaseCancel').style.display = '';
+  say('');
+  window.scrollTo(0, 0);
+}
+function stopEdit() {
+  editId = null;
+  $('purchaseTitle').textContent = 'Record goods bought';
+  $('purchaseSave').textContent = 'Save purchase';
+  $('purchaseCancel').style.display = 'none';
+}
+$('purchaseCancel').onclick = function () { $('purchaseForm').reset(); setDates(); stopEdit(); };
+
+/** Stock In: type the total price or the cost per unit; the other one is computed. */
+var typedTotal = true;
+function computeCost() {
+  var qty = Number($('buyQty').value);
+  var from = $(typedTotal ? 'buyTotal' : 'buyCost'), to = $(typedTotal ? 'buyCost' : 'buyTotal');
+  var v = Number(from.value);
+  to.value = qty > 0 && v > 0 ? Number((typedTotal ? v / qty : v * qty).toFixed(typedTotal ? 6 : 2)) : '';
+}
+$('buyTotal').oninput = function () { typedTotal = true; computeCost(); };
+$('buyCost').oninput = function () { typedTotal = false; computeCost(); };
+$('buyQty').oninput = computeCost;
+
+$('saleItem').oninput = function () {
+  var item = saleHint(), box = $('salePrice');
+  if (item && item.price !== null) { box.value = item.price; box.dataset.auto = '1'; }
+  else if (box.dataset.auto) { box.value = ''; box.dataset.auto = ''; }
+};
+$('salePrice').oninput = function () { this.dataset.auto = ''; };
+$('planning').addEventListener('input', calcPlan);
+$('search').oninput = function () { if (data) renderItems(); };
+
+document.addEventListener('change', function (e) {
+  if (e.target.classList.contains('markup')) {
+    call('setItemMarkup', [e.target.dataset.item, e.target.value], function () { say('Markup updated.'); });
+  }
+});
+document.addEventListener('click', function (e) {
+  var d = e.target.dataset;
+  if (d.add) { $(d.add + 'List').insertAdjacentHTML('beforeend', planRow(d.add, '', '')); calcPlan(); }
+  if (d.rm) { e.target.parentNode.remove(); calcPlan(); }
+  if (e.target.id === 'fillSuggest') fillSuggest();
+  if (e.target.id === 'planSave') {
+    call('savePlan', [readPlan()], function () { planBuilt = false; buildPlan(); say('Plan saved.'); });
+  }
+  if (e.target.id === 'camBtn') { if (cam.stream) stopCamera(); else startCamera(); }
+  if (e.target.id === 'clearCart') { cart = []; renderCart(); scanMsg(''); $('scanBox').focus(); }
+  if (e.target.id === 'payBtn') pay();
+  if (e.target.id === 'printReceipt') printReceipt();
+  if (e.target.id === 'newCustomer') { $('receiptCard').style.display = 'none'; currentReceipt = null; $('scanBox').focus(); }
+  if (d.q !== undefined) {
+    var line = cart[Number(d.i)];
+    if (line) { line.qty = Math.max(1, (Number(line.qty) || 0) + Number(d.q)); renderCart(); }
+  }
+  if (d.crm !== undefined) { cart.splice(Number(d.crm), 1); renderCart(); }
+  if (d.rc !== undefined) showReceipt(data.receipts.filter(function (r) { return r.no === d.rc; })[0]);
+  if (e.target.id === 'bcAll') call('generateBarcodes', [], function () { say('Barcodes made.'); });
+  if (e.target.id === 'bcPrintAll') printLabels(data.items.map(function (i) { return i.item; }));
+  if (d.bcsave !== undefined) {
+    var code = e.target.closest('tr').querySelector('.bccode').value.trim();
+    if (!code) say('Scan or type the barcode first, or press "Make one for me".', true);
+    else call('setBarcode', [d.bcsave, code], function () { say('Barcode saved.'); });
+  }
+  if (d.bcmake !== undefined) call('setBarcode', [d.bcmake, ''], function () { say('Barcode made. You can print its label now.'); });
+  if (d.bcprint !== undefined) printLabels([d.bcprint]);
+  if (d.bcremove !== undefined && confirm('Remove this barcode? Labels already printed will stop working.')) {
+    call('removeBarcode', [d.bcremove], function () { say('Barcode removed.'); });
+  }
+  if (d.edit !== undefined) startEdit(d.edit);
+  if (d.detail !== undefined) { openItem = openItem === d.detail ? null : d.detail; renderItems(); }
+  if (d.sheet && confirm('Delete this record?')) {
+    call('deleteRecord', [d.sheet, d.id], function () { say('Deleted.'); });
+  }
+});
+
+/* ----- sign in (website mode only) ----- */
+function showLogin(msg) {
+  $('login').style.display = '';
+  $('loginMsg').textContent = msg || '';
+  $('beInput').value = store.get('storeBackend');
+  $('beDetails').open = !validBackend(store.get('storeBackend'));
+  $('passInput').value = '';
+  setTimeout(function () { $('passInput').focus(); }, 0);
+}
+function signIn() {
+  var be = $('beInput').value.trim(), pass = $('passInput').value;
+  if (be && !validBackend(be)) { $('loginMsg').textContent = 'That link does not look right. It must start with https://script.google.com/macros/s/ and end with /exec'; return; }
+  if (be) store.set('storeBackend', be, true);
+  if (!validBackend(store.get('storeBackend'))) { $('loginMsg').textContent = 'Enter your backend link first.'; $('beDetails').open = true; return; }
+  if (!pass) { $('loginMsg').textContent = 'Enter your passcode.'; return; }
+  store.set('storePass', pass, $('rememberBox').checked);
+  $('login').style.display = 'none';
+  call('getData', [], setDates);
+}
+$('loginBtn').addEventListener('click', signIn);
+$('passInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') signIn(); });
+$('logoutBtn').addEventListener('click', function () {
+  store.clear('storePass'); data = null; stopCamera();
+  showLogin('You are signed out.');
+});
+if (HOSTED) $('logoutBtn').style.display = '';
+
+if (HOSTED && !store.get('storePass')) showLogin('');
+else call('getData', [], setDates);
+</script>
+</body>
+</html>
