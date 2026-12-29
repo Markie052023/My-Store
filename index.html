@@ -272,11 +272,11 @@
     <div class="card">
       <h2>Your sales</h2>
       <div class="grid">
-        <label>How much do you expect to sell each day? (₱)<input type="number" id="plSales" min="0" step="any"></label>
         <label>How much do you add on top of what you paid for an item? (%)<input type="number" id="plMarkup" min="0.01" step="any"></label>
+        <label>Extra cash to keep for slow first months (how many months of bills?)<input type="number" id="plCushion" min="0" step="any" placeholder="0"></label>
         <button type="button" id="planSave">Save plan</button>
       </div>
-      <p class="note">Example for the second question: you buy an item for ₱100 and sell it for ₱120. Type 20.</p>
+      <p class="note">Example for the first question: you buy an item for ₱100 and sell it for ₱120. Type 20. For the second question, many new stores keep 2 or 3 months of bills in reserve. Type 0 if you do not want any.</p>
       <details style="margin-top:10px">
         <summary>More options (you can leave these as they are)</summary>
         <div class="grid" style="margin-top:10px">
@@ -419,7 +419,7 @@ function buildPlan() {
   $('plMarkup').value = p.markup !== undefined ? p.markup : data.settings.markup;
   $('plLoss').value = p.loss !== undefined ? p.loss : 2;
   $('plDays').value = p.days !== undefined ? p.days : 30;
-  ['sales', 'profit', 'months', 'spend'].forEach(function (k) {
+  ['cushion', 'profit', 'months', 'spend'].forEach(function (k) {
     $('pl' + k.charAt(0).toUpperCase() + k.slice(1)).value = p[k] !== undefined ? p[k] : (k === 'months' ? 12 : '');
   });
   $('plInflation').value = p.inflation !== undefined ? p.inflation : SUGGEST.inflation;
@@ -435,7 +435,7 @@ function readList(kind) {
 }
 function readPlan() {
   return { startup: readList('startup'), monthly: readList('monthly'), markup: $('plMarkup').value, loss: $('plLoss').value,
-    days: $('plDays').value, sales: $('plSales').value, profit: $('plProfit').value,
+    days: $('plDays').value, cushion: $('plCushion').value, profit: $('plProfit').value,
     months: $('plMonths').value, spend: $('plSpend').value,
     inflation: $('plInflation').value, area: $('plArea').value, kwh: $('plKwh').value };
 }
@@ -464,11 +464,12 @@ function calcPlan() {
   var blanks = p.startup.concat(p.monthly).filter(function (x) { return x.name && x.amount === ''; }).length;
   var perDay = function (extra) { return (monthly + extra) / left / days; };   // sales needed per day
   var keep = function (sales) { return sales * days * left - monthly; };       // money kept each month
+  var cushionMonths = n(p.cushion), cushion = monthly * cushionMonths, capital = startup + cushion;
   var back = function (sales) {
     var m = keep(sales);
-    return startup > 0 ? (m > 0 ? startup / m : null) : 0;
+    return capital > 0 ? (m > 0 ? capital / m : null) : 0;
   };
-  var s = n(p.sales), spend = n(p.spend), months = n(p.months), want = n(p.profit), infl = n(p.inflation);
+  var spend = n(p.spend), months = n(p.months), want = n(p.profit), infl = n(p.inflation);
   var be = perDay(0);
   var cust = function (x) { return spend > 0 ? '<span class="note"> about ' + Math.ceil(x / spend) + ' customers</span>' : ''; };
   var card = function (l, v) { return '<div class="stat">' + l + '<b>' + v + '</b></div>'; };
@@ -479,12 +480,37 @@ function calcPlan() {
     '</b> is left after paying for the goods' + (loss ? ' and the spoiled, stolen or unpaid items' : '') +
     '. That is the money that pays your bills and gives you your earnings.</p>';
 
+  html += '<h2 style="margin-top:12px">Your total capital</h2><div class="grid">' +
+    card('Startup costs (one-time)', peso(startup)) +
+    card('Cash kept for slow months' + (cushionMonths ? ' (' + cushionMonths + ' months of bills)' : ''), peso(cushion)) +
+    card('Total capital', peso(capital)) + '</div>' +
+    '<p class="note">Your <b>monthly bills are not part of the startup money</b>, because they are paid out of your sales every month. ' +
+    'They are only counted in your capital for the slow months you choose above' + (cushionMonths ? '' : ' (you chose none)') +
+    '. Your opening stock is part of the startup costs.</p>';
+
   html += '<h2 style="margin-top:12px">How much you must sell</h2><div class="grid">' +
     card('Each day, just to pay your bills', peso(be) + cust(be));
   if (want > 0) html += card('Each day, to also keep ' + peso(want) + ' a month', peso(perDay(want)) + cust(perDay(want)));
-  if (months > 0 && startup > 0) html += card('Each day, to get your startup money back in ' + months + ' months',
-    peso(perDay(startup / months)) + cust(perDay(startup / months)));
+  if (months > 0 && capital > 0) html += card('Each day, to get your capital back in ' + months + ' months',
+    peso(perDay(capital / months)) + cust(perDay(capital / months)));
   html += '</div>';
+
+  if (capital > 0) {
+    var list = [6, 12, 18, 24, 36];
+    if (months > 0 && list.indexOf(months) < 0) list.push(months);
+    list.sort(function (a, b) { return a - b; });
+    var plan = list.map(function (mo) {
+      var x = perDay(capital / mo), back1 = capital / mo;
+      return '<tr><td>' + mo + ' months</td><td><b>' + peso(x) + '</b>' + cust(x) + '</td><td>' + peso(x * days) + '</td><td>' +
+        peso(back1) + ' a month (' + peso(back1 / days) + ' a day)</td></tr>';
+    });
+    html += '<h2 style="margin-top:12px">Sales you need to get your capital back</h2><div class="scroll"><table>' +
+      '<tr><th>Get your ' + peso(capital) + ' back in</th><th>Sell each day</th><th>Sell each month</th><th>After that, you keep (clean profit)</th></tr>' +
+      plan.join('') + '</table></div>' +
+      '<p class="note">The faster you want your money back, the more you must sell each day. Once your capital is back, keep selling the same amount and everything left after your bills is your earnings.</p>';
+  } else {
+    html += '<p class="note">Enter your startup costs above to see how much you must sell to get your capital back.</p>';
+  }
 
   if (infl > 0) {
     var up = 1 + infl / 100;
@@ -494,28 +520,15 @@ function calcPlan() {
       '<p class="note">This assumes you also raise your selling prices as your costs go up. If you do not, your clean profit shrinks.</p>';
   }
 
-  if (s > 0) {
-    var m = keep(s);
-    html += '<h2 style="margin-top:12px">If you sell ' + peso(s) + ' a day</h2><div class="grid">' +
-      card('You sell each month', peso(s * days)) +
-      card('Clean profit each month (after all bills)', '<span class="' + (m < 0 ? 'low' : '') + '">' + (m < 0 ? 'Lose ' + peso(-m) : peso(m)) + '</span>') +
-      card('Clean profit each day', m < 0 ? 'Lose ' + peso(-m / days) : peso(m / days)) +
-      card('Startup money back in', startup > 0 ? span(back(s)) : 'No startup money entered') + '</div>';
-    if (s < be) html += '<div class="warn" style="margin-top:10px">That is less than the ' + peso(be) +
-      ' a day you need to pay your bills, so you would lose money every month.</div>';
-  } else {
-    html += '<p class="note">Type how much you expect to sell each day to see what you would keep.</p>';
-  }
-
   var rows = [0.5, 0.75, 1, 1.5, 2].map(function (f) {
     var x = be * f, m = keep(x);
     var what = Math.abs(m) < 0.5 ? 'Just pays the bills' : (m < 0 ? 'Losing money' : 'Making money');
     var money = function (v) { return v < -0.005 ? '<span class="low">Lose ' + peso(-v) + '</span>' : peso(Math.max(v, 0)); };
     return '<tr><td>' + peso(x) + '</td><td>' + money(m / days) + '</td><td>' + money(m) + '</td><td>' +
-      (startup > 0 ? span(back(x)) : '—') + '</td><td>' + what + '</td></tr>';
+      (capital > 0 ? span(back(x)) : '—') + '</td><td>' + what + '</td></tr>';
   });
   html += '<h2 style="margin-top:12px">What if you sell more or less?</h2><div class="scroll"><table>' +
-    '<tr><th>If you sell each day</th><th>Clean profit each day</th><th>Clean profit each month</th><th>Startup money back in</th><th></th></tr>' +
+    '<tr><th>If you sell each day</th><th>Clean profit each day</th><th>Clean profit each month</th><th>Capital back in</th><th></th></tr>' +
     rows.join('') + '</table></div>' +
     '<p class="note">These numbers assume you sell the same amount every day from the first day. A new store usually starts slower, so it takes longer. ' +
     'Your opening stock is counted as startup money to be safe, although part of it comes back as you sell.</p>';
@@ -526,13 +539,12 @@ function calcPlan() {
       ' out of every ₱100 you sell.' + (loss ? ' Then we take away ' + loss + '% for spoiled, stolen or unpaid items, which leaves <b>₱' + (left * 100).toFixed(2) + '</b> out of every ₱100.' : '') + '</li>' +
     '<li><b>Sales needed just to pay your bills:</b> ' + peso(monthly) + ' ÷ ' + left.toFixed(4) + ' = <b>' + peso(monthly / left) +
       ' a month</b>. Divide by ' + days + ' days = <b>' + peso(be) + ' a day</b>.</li>' +
-    (s > 0 ?
-      '<li><b>If you sell ' + peso(s) + ' a day:</b> ' + peso(s) + ' × ' + days + ' days = ' + peso(s * days) + ' a month. Multiply by ' + left.toFixed(4) +
-        ' = ' + peso(s * days * left) + ' left after paying for the goods. Take away your bills of ' + peso(monthly) + ' = <b>' + (keep(s) < 0 ? 'lose ' + peso(-keep(s)) : peso(keep(s))) +
-        ' clean profit a month</b>. Divide by ' + days + ' = ' + (keep(s) < 0 ? 'lose ' + peso(-keep(s) / days) : peso(keep(s) / days)) + ' a day.</li>' +
-      '<li><b>Getting your startup money back:</b> ' + (startup > 0 && keep(s) > 0 ? peso(startup) + ' ÷ ' + peso(keep(s)) + ' a month = <b>' + span(back(s)) + '</b>.' :
-        (startup > 0 ? 'You are not making a clean profit at this level, so the startup money is never paid back.' : 'You entered no startup money.')) + '</li>'
-      : '<li>Type how much you expect to sell each day to see your clean profit and when your startup money is paid back.</li>') +
+    (capital > 0 ?
+      '<li><b>Your total capital:</b> startup costs ' + peso(startup) + (cushion > 0 ? ' + ' + cushionMonths + ' months of bills (' + peso(cushion) + ')' : '') + ' = <b>' + peso(capital) + '</b>.</li>' +
+      '<li><b>Getting your capital back in ' + (months > 0 ? months : 12) + ' months:</b> ' + peso(capital) + ' ÷ ' + (months > 0 ? months : 12) + ' = ' + peso(capital / (months > 0 ? months : 12)) +
+        ' a month extra on top of your bills. (' + peso(monthly) + ' + ' + peso(capital / (months > 0 ? months : 12)) + ') ÷ ' + left.toFixed(4) + ' ÷ ' + days + ' days = <b>' +
+        peso(perDay(capital / (months > 0 ? months : 12))) + ' a day</b>.</li>'
+      : '<li>Enter your startup costs to see how much you must sell to get your capital back.</li>') +
     (infl > 0 ? '<li><b>Rising prices:</b> ' + peso(monthly) + ' × ' + (1 + infl / 100).toFixed(3) + ' = ' + peso(monthly * (1 + infl / 100)) + ' a month after one year.</li>' : '') +
     '</ol>';
   box.innerHTML = html;
