@@ -70,7 +70,12 @@
     header, main > :not(#printArea) { display: none !important; }
     body { background: #fff; }
     #printArea { display: block !important; }
-    #printArea.receipt { width: 72mm; margin: 0 auto; }
+    #printArea.receipt { width: 72mm; margin: 0 auto; padding: 3mm 0; }
+    #printArea.receipt[data-paper="80"] { width: 72mm; }
+    #printArea.receipt[data-paper="58"] { width: 48mm; }
+    #printArea.receipt[data-paper="58"] .rc { font-size: 11px; }
+    #printArea.receipt[data-paper="80"] .rc { font-size: 12px; }
+    #printArea.receipt[data-paper="A4"] { width: 80mm; margin: 12mm auto 0; }
     #printArea .rc { border: 0; max-width: none; padding: 0; }
     #printArea.labels { display: grid !important; grid-template-columns: repeat(3, 1fr); gap: 4mm; }
     @page { margin: 6mm; }
@@ -159,6 +164,13 @@
     <div class="card" id="receiptCard" style="display:none">
       <h2>Receipt</h2>
       <div id="receiptView"></div>
+      <label style="max-width:360px">Paper you will print on
+        <select id="rcPaper">
+          <option value="80">Receipt printer, 80 mm paper (wide roll)</option>
+          <option value="58">Receipt printer, 58 mm paper (small roll)</option>
+          <option value="A4">Regular printer (A4 or short bond)</option>
+        </select></label>
+      <p class="note">In the print window that opens, choose your printer and, if it asks, the same paper size. Turn off "Headers and footers" so the website name does not print.</p>
       <p><button type="button" id="printReceipt">Print receipt</button>
         <button type="button" id="newCustomer" style="background:#fff;color:#14533f;border:1px solid #b9cdc5">Next customer</button></p>
     </div>
@@ -234,7 +246,13 @@
         <label>Minimum history for automatic (days)<input type="number" name="minDays" min="1" step="1" required></label>
         <label>Highest automatic overhead %<input type="number" name="maxOverhead" min="0.01" step="any" required></label>
         <label>Fixed overhead % (blank = automatic)<input type="number" name="overheadOverride" min="0" step="any"></label>
-        <label>Round price up to (₱)<input type="number" name="rounding" min="0.01" step="any" required></label>
+        <label>Round price up to<select name="rounding" required>
+            <option value="0.25">Next ₱0.25 (example: ₱24.10 becomes ₱24.25)</option>
+            <option value="0.5">Next ₱0.50 (example: ₱24.10 becomes ₱24.50)</option>
+            <option value="1">Whole peso (example: ₱24.10 becomes ₱25)</option>
+            <option value="5">Next ₱5 (example: ₱24.10 becomes ₱25)</option>
+            <option value="10">Next ₱10 (example: ₱24.10 becomes ₱30)</option>
+          </select></label>
         <label>Low stock warning at<input type="number" name="lowStock" min="0" step="any" required></label>
         <label>Store name (shown on receipts)<input name="storeName" maxlength="100"></label>
         <label>Message at the bottom of receipts<input name="receiptNote" maxlength="100"></label>
@@ -777,9 +795,24 @@ function printReceipt() {
   if (!currentReceipt) return;
   var area = $('printArea');
   area.className = 'receipt';
+  area.setAttribute('data-paper', $('rcPaper').value);
   area.innerHTML = receiptHtml(currentReceipt);
+  // no page margin on receipt rolls and regular paper alike; the receipt's own spacing is used instead
+  var st = document.getElementById('pageStyle');
+  if (!st) { st = document.createElement('style'); st.id = 'pageStyle'; document.head.appendChild(st); }
+  st.textContent = '@media print { @page { margin: 0; } }';
   window.print();
 }
+window.addEventListener('afterprint', function () {
+  var st = document.getElementById('pageStyle');
+  if (st) st.textContent = '';
+});
+(function () {
+  var sel = document.getElementById('rcPaper');
+  try { var v = localStorage.getItem('rcPaper'); if (v) sel.value = v; } catch (e) {}
+  if (!sel.value) sel.value = '80';
+  sel.addEventListener('change', function () { try { localStorage.setItem('rcPaper', sel.value); } catch (e) {} });
+})();
 function renderReceipts() {
   table('receiptTable', ['Receipt no.', 'Date', 'Time', 'Items', 'Total', ''], data.receipts.map(function (r) {
     return '<tr><td>' + esc(r.no) + '</td><td>' + esc(r.date) + '</td><td>' + esc(r.time) + '</td><td>' + r.lines.length +
@@ -1087,7 +1120,15 @@ function render() {
 
   if (!planBuilt) buildPlan();
   var f = $('settingsForm');
-  Object.keys(data.settings).forEach(function (k) { if (f.elements[k]) f.elements[k].value = data.settings[k]; });
+  Object.keys(data.settings).forEach(function (k) {
+    var el = f.elements[k];
+    if (!el) return;
+    // a rounding amount saved earlier that is not in the list is kept as its own choice
+    if (el.tagName === 'SELECT' && !Array.prototype.some.call(el.options, function (o) { return Number(o.value) === Number(data.settings[k]); })) {
+      el.insertAdjacentHTML('beforeend', '<option value="' + esc(data.settings[k]) + '">Next ' + esc(peso(data.settings[k])) + '</option>');
+    }
+    el.value = data.settings[k];
+  });
 
   renderPricing();
   renderBarcodes();
